@@ -1,105 +1,89 @@
-# DriftBook
+<p align="center"><picture><source media="(max-width: 640px)" srcset="assets/banner-phone.svg"><img src="assets/banner.svg" width="100%" alt="DriftBook. Notices when a market changes, and stays out when unsure."></picture></p>
 
-Quantitative order-book direction forecasting under market regime shifts with adaptive conformal prediction, streaming drift detection, and multi-head regime routing.
+<p align="center">
+  <img src="https://img.shields.io/badge/tested_on-20_simulated_markets-0f766e?style=for-the-badge&labelColor=0a0f1e" alt="tested on: 20 simulated markets">
+  <img src="https://img.shields.io/badge/real_data-Kraken_BTC%2FUSD-1d5fc4?style=for-the-badge&labelColor=0a0f1e" alt="real data: Kraken BTC/USD">
+  <img src="https://img.shields.io/badge/tests-17_pass-15803d?style=for-the-badge&labelColor=0a0f1e" alt="tests: 17 pass">
+  <img src="https://img.shields.io/badge/status-research-a15c00?style=for-the-badge&labelColor=0a0f1e" alt="status: research">
+</p>
 
-Built for the **IIT Bombay & Optiver AI Innovation Lab Perceptron Hackathon** (Theme 3: Markets & Trading Intelligence, Problem 4: Order Book Forecasting Under Regime Shifts).
+Models that forecast a market often fail without a sign when the market changes. **DriftBook forecasts the next short move of a price, notices when the market has changed, learns again, and gives no answer when it isn't sure.**
 
----
+<p align="center">
+  <a href="#try-it"><img src="assets/button-run.svg" height="48" alt="Try it"></a>
+  <a href="#results"><img src="assets/button-results.svg" height="48" alt="See the results"></a>
+</p>
 
-## What Does DriftBook Do?
+<p align="center"><img src="assets/dashboard.webp" width="820" alt="The DriftBook dashboard: the state of the market, how sure the model is, and the accuracy of five models over time"></p>
 
-In quantitative market making and algorithmic trading, machine learning models fail silently when market regimes change (e.g., sudden volatility spikes, liquidity dry-ups, or flow direction reversals).
+## How it works
 
-DriftBook solves this problem through three layers of defense:
-1. **Walk-Forward Microstructure Forecasting**: Predicts next short-term price movement (Down, Flat, Up) from Level-2 order book depth features (order book imbalance, microprice drift, spread, and short-term volatility).
-2. **Concept & Covariate Drift Detection**:
-   - **Distribution-Level (KS Detector)**: Monitors rolling Kolmogorov-Smirnov statistics across features against a baseline window to catch structural distribution shifts without false alarms.
-   - **Loss-Level (River ADWIN)**: Tracks streaming prediction error rates $e_t = \mathbb{I}(\hat{y}_t \neq y_t)$ to react to performance decay in sub-100 ticks.
-3. **Adaptive Conformal Abstention & Regime Routing**:
-   - **Conformal Prediction Sets**: Constructs calibrated prediction sets $[S_t \subseteq \{\text{Down}, \text{Flat}, \text{Up}\}]$ at target coverage (e.g., $1-\alpha$). If the set is empty or contains multiple labels, the model **abstains from trading**, preventing adverse selection.
-   - **Multi-Head Regime Router**: Automatically routes order-book states between specialized prediction heads (e.g. low-volatility normal regimes vs. high-volatility shock regimes) with zero adaptation delay.
+1. **Reads the order book:** who wants to buy and sell, at which price, and how much.
+2. **Forecasts:** down, flat or up.
+3. **Watches for change** in two ways: do the numbers look different (KS test), and do the mistakes grow (ADWIN)?
+4. **Learns again** from fresh data when something changed.
+5. **Says "I don't know"** when more than one answer is likely.
 
----
+## Results
 
-## Quickstart: How to Run the App & See It Working
+### Simulated markets that change twice
 
-### 1. Environment Setup
+The average of 20 runs, each with other random numbers. Three answers are possible, so guessing gives about 33%.
+
+| Model | Correct | Correct when it answers | Gives no answer |
+|---|:---:|:---:|:---:|
+| Never learns again | 41.1% | 41.1% | 0% |
+| Learns again on a timetable | 44.4% | 44.4% | 0% |
+| **DriftBook with KS** | **48.2%** | **53.5%** | 42.7% |
+| **DriftBook with ADWIN** | **48.8%** | **53.6%** | 41.9% |
+| Router (an experiment) | 39.8% | 51.0% | 56.9% |
+
+KS needs about 395 steps to notice the first change and gives 0.55 false alarms per run. ADWIN is faster, about 195 steps, but gives 2.90 false alarms.
+
+### Real prices
+
+2.8 hours of Bitcoin prices from Kraken without a gap, recorded in October 2026.
+
+| Model | Correct | Correct when it answers | Gives no answer |
+|---|:---:|:---:|:---:|
+| Always says "flat" | 57.9% | 57.9% | 0% |
+| Never learns again | 57.2% | 57.2% | 0% |
+| **DriftBook with KS** | 57.2% | **60.0%** | 20.6% |
+| DriftBook with ADWIN | 55.0% | 57.7% | 25.3% |
+| Router (an experiment) | 55.4% | 59.0% | 23.8% |
+
+**What this shows:** staying out when unsure helps, in both tests. But the price mostly stood still in these hours, so always saying "flat" is about as good as the models, and only DriftBook with KS and the router beat it when they answer. The market also didn't change enough to test learning again. Both need days of data. All numbers: [docs/abstract_facts.md](docs/abstract_facts.md).
+
+## Try it
+
 ```bash
-# Clone and enter directory
+git clone https://github.com/coder-mrjk/driftbook.git
 cd driftbook
-
-# Activate the virtual environment
+python3 -m venv .venv
 source .venv/bin/activate
-
-# Install dependencies (river, scikit-learn, lightgbm, pyarrow, websockets, pytest)
-pip install -r requirements.txt
+pip install -r requirements.txt pytest
 ```
 
-### 2. Run Forecasting Pipeline on Benchmark Simulation
-```bash
-python pipeline.py
-```
-This runs walk-forward evaluation across all 5 models (Static, Periodic, Tuned DriftBook, River ADWIN, and Regime Router) over 18,000 steps with planted regime shifts at steps 6,000 and 11,000. It prints the class balance, metrics, detection times, and regenerates `results.json` and `dashboard.html`.
+| Command | What it does |
+|---|---|
+| `python pipeline.py` | Tests all five models on a simulated market |
+| `python pipeline.py --data longest_segment.parquet` | Tests them on the recorded Bitcoin prices |
+| `open dashboard.html` | Shows the last run, step by step (on a Mac) |
+| `python recorder.py` | Records live prices from Kraken |
+| `pytest tests/ -v` | Runs the 17 tests |
 
-### 3. Run Pipeline on Held-Out Period Only (Final 40%)
-```bash
-python pipeline.py --heldout
-```
-Evaluates models out-of-sample on steps 10,800 to 18,000 with zero look-ahead bias.
+Everything else: [the full guide](docs/GUIDE.md).
 
-### 4. Run Pipeline on Real Recorded Kraken BTC/USD Data
-```bash
-python pipeline.py --data combined.parquet
-```
+## Next
 
-### 5. View the Interactive Replay Dashboard
-```bash
-# Open in your default browser on macOS
-open dashboard.html
-```
-- Click **Play** (or press the Play button) to watch real-time order-book replay at 70ms tick intervals.
-- Use the **Interactive Scrubber Slider** to jump to any tick (e.g., step 6,000 or 11,000) to observe how drift detectors fire, models adapt, and conformal meters switch to "ABSTAIN".
-- Compare real-time rolling accuracy curves between Static, Periodic, DriftBook (KS), ADWIN, and Regime Router.
+- Beat "always flat" on several days of prices, with real changes in them
+- Count trading costs
+- Make the router better or remove it
 
-### 6. Record Live Real-Time Order Book Data from Kraken
-```bash
-# Stream live L2 order book updates (BTC/USD depth 25) via WebSocket
-python recorder.py
+## About
 
-# Check how many rows have been recorded so far
-python count_rows.py
-```
+Built by [Jai Karthick T.S](https://github.com/coder-mrjk) for the Perceptron Hackathon of IIT Bombay and the Optiver AI Innovation Lab: Theme 3, Problem 4, forecasting an order book when the market changes.
 
-### 7. Run Automated Tests
-```bash
-pytest tests/ -v
-```
-Runs the 17 unit tests covering simulator integrity, pipeline execution, ADWIN detector, regime router, Kraken WebSocket recorder, order-book depth truncation, cross-purging, and row counting.
+This is research, not advice on what to buy or sell.
 
----
-
-## Architecture & Project Structure
-
-- `pipeline.py`: Feature engineering, walk-forward evaluation, KS drift detection, River ADWIN, conformal prediction sets, and multi-head regime routing.
-- `simulate.py`: Realistic limit order book simulator with planted regime shifts (beta sign flips, volatility jumps).
-- `recorder.py`: Industrial-grade Kraken v2 WebSocket recorder with depth truncation, aggressive cross-purge, and Parquet streaming flushes.
-- `count_rows.py`: Zero-copy Parquet header reader to monitor live recording progress.
-- `dashboard.html` / `dashboard_template.html`: Self-contained, offline HTML5 Canvas replay dashboard with zero external CDN dependencies.
-- `combined.parquet`: Verified dataset of 10,029 recorded rows of real Kraken BTC/USD order book ticks.
-- `TUNING_AND_EVALUATION_REPORT.md`: Grid search hyperparameter tuning table, held-out evaluation benchmarks, and comparative trade-off analysis.
-- `docs/STATE.md`: Formal project state log and versioned milestones.
-- `docs/FINAL_PRODUCTION_HANDOVER.md`: Production operations runbook and handover specification.
-- `docs/explanation.md`: In-depth 60-second pitch, microstructure theory, function-by-function guide, and judge Q&A defense.
-- `tests/`: 17 comprehensive unit tests with full CI/regression coverage.
-
----
-
-## Benchmark Performance Highlights (Held-Out 40% Split)
-
-| Model | Accuracy | Macro F1 | MCC | Abstain Rate | Selective Accuracy | Drift Alert Lag |
-|---|:---:|:---:|:---:|:---:|:---:|:---:|
-| **Static** | 48.5% | 0.486 | 0.230 | 0.0% | 48.5% | None |
-| **Periodic (2k)** | 45.2% | 0.446 | 0.177 | 0.0% | 45.2% | None |
-| **Tuned DriftBook (KS)** | 44.5% | 0.446 | 0.167 | 50.4% | 48.9% | 400 steps (0 false alarms) |
-| **ADWIN (River)** | 44.9% | 0.446 | 0.171 | 51.0% | 48.6% | **82 steps** (2 false alarms) |
-| **Regime Router** | **49.0%** | **0.492** | **0.238** | **40.1%** | **51.4%** | **Instant (0 steps)** |
+© 2026 Jai Karthick T.S. All rights reserved.
