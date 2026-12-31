@@ -86,4 +86,4 @@ Built by [Jai Karthick T.S](https://github.com/coder-mrjk) for the Perceptron Ha
 
 This is research, not advice on what to buy or sell.
 
-© 2026 Jai Karthick T.S. All rights reserved.
+© 2026 Jai Karthick T.S. The code is open under the [MIT licence](LICENSE): use it, change it, share it, and keep the copyright line.
